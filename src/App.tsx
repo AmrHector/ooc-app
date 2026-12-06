@@ -23,6 +23,13 @@ const STORAGE_LIKED = 'ooc_liked_v1';
 const STORAGE_CUSTOM = 'ooc_custom_stories_v1';
 const STORAGE_API_KEY = 'ooc_gemini_api_key_v1';
 
+declare const process: { env?: { GEMINI_API_KEY?: string } } | undefined;
+
+const ENV_GEMINI_KEY =
+  import.meta.env.VITE_GEMINI_API_KEY ||
+  (typeof process !== 'undefined' ? process?.env?.GEMINI_API_KEY : '') ||
+  '';
+
 function createInitialSession(story: StoryItem, avatarName: string): StorySession {
   const isOpSkill2 = story.rank === 29;
   const openingMsg: ChatMessage = {
@@ -95,7 +102,7 @@ export default function App() {
   });
 
   const [apiKey, setApiKey] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_API_KEY) ?? '';
+    return localStorage.getItem(STORAGE_API_KEY) || ENV_GEMINI_KEY;
   });
 
   const [selectedAvatar, setSelectedAvatar] = useState<string>(DEFAULT_AVATARS[0].name);
