@@ -325,7 +325,9 @@ Respond ONLY as valid JSON matching this exact schema (no markdown code fences a
 `;
 
   const ai = new GoogleGenAI({ apiKey: trimmedKey });
-  const candidateModels = [tier.geminiModel, 'gemini-2.5-flash', 'gemini-2.0-flash'];
+  const candidateModels = Array.from(
+    new Set([tier.geminiModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']),
+  );
 
   for (const modelName of candidateModels) {
     try {
