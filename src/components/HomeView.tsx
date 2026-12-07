@@ -10,14 +10,21 @@ interface HomeViewProps {
 
 const CATEGORIES = ['New Ranking', 'Rankings', 'Today', 'Fantasy', 'Academy', 'Romance', 'Action', 'Isekai', 'Urban', 'Sci-Fi'];
 
-const FEATURED_CHARACTERS = [
-  { id: 'ch1', name: 'Reina Vance', role: 'Crimson Vanguard', storyRank: 29, image: '/assets/scenes/party.jpg', chats: '1.8M', creator: 'Nuzelle' },
-  { id: 'ch2', name: 'Seraphina Lumencia', role: 'Arch-Mage Heir', storyRank: 1, image: '/assets/covers/cover_001.jpg', chats: '4.2M', creator: 'OOC' },
-  { id: 'ch3', name: 'Hana & Yuna', role: 'Menhera & Yandere Duo', storyRank: 47, image: '/assets/scenes/hero_menhera.jpg', chats: '980K', creator: 'OOC' },
-  { id: 'ch4', name: 'Aoi Kurosawa', role: 'Monster Academy Bunny', storyRank: 20, image: '/assets/covers/cover_020.jpg', chats: '612K', creator: 'OOC' },
-  { id: 'ch5', name: 'Astra', role: 'Shrine Blade Master', storyRank: 30, image: '/assets/covers/cover_030.jpg', chats: '1.1M', creator: 'OOC' },
-  { id: 'ch6', name: 'Vespera', role: 'Void System Guide', storyRank: 35, image: '/assets/covers/cover_035.jpg', chats: '2.3M', creator: 'OOC' },
-];
+const FEATURED_CHARACTERS = STORIES.flatMap((story) =>
+  (story.characters ?? [])
+    .filter((ch) => Boolean(ch.image))
+    .slice(0, 3)
+    .map((ch, idx) => ({
+      id: `${story.id}-c-${idx}`,
+      name: ch.name,
+      role: ch.role || story.title,
+      storyRank: story.rank,
+      storyTitle: story.title,
+      image: ch.image!,
+      chats: story.views,
+      creator: story.author,
+    })),
+);
 
 export const HomeView: React.FC<HomeViewProps> = ({ onSelectStory, onOpenNotifications }) => {
   const [topMode, setTopMode] = useState<'story' | 'character'>('story');
@@ -135,11 +142,18 @@ export const HomeView: React.FC<HomeViewProps> = ({ onSelectStory, onOpenNotific
         {topMode === 'character' ? (
           <div className="px-4 pt-2 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-[17px] font-bold">Featured Characters</h2>
+              <h2 className="text-[17px] font-bold">
+                Characters ({FEATURED_CHARACTERS.filter((c) => !searchQuery.trim() || c.name.toLowerCase().includes(searchQuery.toLowerCase()) || c.storyTitle.toLowerCase().includes(searchQuery.toLowerCase())).length})
+              </h2>
               <span className="text-xs text-zinc-400">Tap to enter their world</span>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              {FEATURED_CHARACTERS.map((char) => {
+              {FEATURED_CHARACTERS.filter(
+                (c) =>
+                  !searchQuery.trim() ||
+                  c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                  c.storyTitle.toLowerCase().includes(searchQuery.toLowerCase()),
+              ).map((char) => {
                 const story = STORIES.find((s) => s.rank === char.storyRank) ?? STORIES[0];
                 return (
                   <button
@@ -151,11 +165,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ onSelectStory, onOpenNotific
                       <img
                         src={char.image}
                         alt={char.name}
+                        loading="lazy"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-2.5">
-                        <div className="flex items-center gap-1 text-[11px] text-amber-300 font-medium">
-                          <UserCheck size={12} /> {char.role}
+                        <div className="flex items-center gap-1 text-[11px] text-amber-300 font-medium truncate">
+                          <UserCheck size={12} className="shrink-0" /> <span className="truncate">{char.storyTitle}</span>
                         </div>
                         <div className="text-sm font-bold text-white truncate">{char.name}</div>
                         <div className="text-[11px] text-zinc-300">{char.chats}·{char.creator}</div>

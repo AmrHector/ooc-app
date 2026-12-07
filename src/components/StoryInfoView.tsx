@@ -10,10 +10,12 @@ import {
   MoreVertical,
   Send,
   Star,
+  Users,
+  X,
 } from 'lucide-react';
 import { DEFAULT_AVATARS } from '../data/models';
 import { SAMPLE_COMMENTS } from '../data/stories';
-import { StoryComment, StoryItem } from '../types/ooc';
+import { StoryCharacter, StoryComment, StoryItem } from '../types/ooc';
 
 interface StoryInfoViewProps {
   story: StoryItem;
@@ -44,6 +46,7 @@ export const StoryInfoView: React.FC<StoryInfoViewProps> = ({
   const [comments, setComments] = useState<StoryComment[]>(SAMPLE_COMMENTS);
   const [commentInput, setCommentInput] = useState('');
   const [copiedToast, setCopiedToast] = useState(false);
+  const [activeCharacter, setActiveCharacter] = useState<StoryCharacter | null>(null);
 
   const heroCover = story.rank === 29 ? '/assets/scenes/op_skill_2_cover.jpg' : story.cover;
 
@@ -202,6 +205,47 @@ export const StoryInfoView: React.FC<StoryInfoViewProps> = ({
                 </div>
               </div>
 
+              {/* Characters Showcase */}
+              {story.characters && story.characters.length > 0 && (
+                <div className="pt-3 border-t border-white/10">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h2 className="text-[15px] font-bold flex items-center gap-1.5">
+                      <Users size={15} className="text-[#c8e635]" />
+                      Characters ({story.characters.length})
+                    </h2>
+                    <span className="text-[11px] text-zinc-400">Tap to inspect</span>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    {story.characters.map((ch, cIdx) => (
+                      <button
+                        key={cIdx}
+                        onClick={() => setActiveCharacter(ch)}
+                        className="w-[96px] shrink-0 text-left rounded-xl bg-[#1a1a1c] border border-white/10 overflow-hidden hover:border-white/25 transition-colors"
+                      >
+                        <div className="w-full h-[112px] bg-[#222226] overflow-hidden">
+                          {ch.image ? (
+                            <img
+                              src={ch.image}
+                              alt={ch.name}
+                              loading="lazy"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-lg font-bold text-zinc-400">
+                              {ch.name.slice(0, 1).toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                        <div className="p-1.5">
+                          <div className="text-[12px] font-semibold text-white truncate">{ch.name}</div>
+                          <div className="text-[10px] text-zinc-400 truncate">{ch.role}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Story Description (Expandable Lore with Maps & Artwork) */}
               <div className="pt-3 border-t border-white/10">
                 <h2 className="text-[15px] font-bold mb-2.5">Story Description</h2>
@@ -253,6 +297,32 @@ export const StoryInfoView: React.FC<StoryInfoViewProps> = ({
                         )}
                       </div>
                     ))}
+
+                    {story.galleryImages && story.galleryImages.length > 0 && (
+                      <div className="space-y-2.5 pt-2">
+                        <h3 className="text-[13.5px] font-bold tracking-wide text-white">
+                          Story Artwork & Scenes ({story.galleryImages.length})
+                        </h3>
+                        <div className="grid grid-cols-2 gap-2">
+                          {story.galleryImages.map((img, gIdx) => (
+                            <div
+                              key={gIdx}
+                              className="rounded-xl overflow-hidden border border-white/10 bg-[#1a1a1c]"
+                            >
+                              <img
+                                src={img.src}
+                                alt={img.label}
+                                loading="lazy"
+                                className="w-full h-36 object-cover"
+                              />
+                              <div className="px-2 py-1 text-[11px] text-zinc-300 truncate">
+                                {img.label}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -372,6 +442,47 @@ export const StoryInfoView: React.FC<StoryInfoViewProps> = ({
           New Session
         </button>
       </div>
+
+      {/* Character Detail Modal */}
+      {activeCharacter && (
+        <div
+          onClick={() => setActiveCharacter(null)}
+          className="absolute inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[340px] rounded-2xl bg-[#19191b] border border-white/15 overflow-hidden shadow-2xl animate-slide-up"
+          >
+            {activeCharacter.image && (
+              <div className="relative max-h-[320px] overflow-hidden bg-black">
+                <img
+                  src={activeCharacter.image}
+                  alt={activeCharacter.name}
+                  className="w-full h-full object-cover"
+                />
+                <button
+                  onClick={() => setActiveCharacter(null)}
+                  className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
+            <div className="p-4 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[17px] font-bold text-white">{activeCharacter.name}</h3>
+                {!activeCharacter.image && (
+                  <button onClick={() => setActiveCharacter(null)} className="text-zinc-400">
+                    <X size={18} />
+                  </button>
+                )}
+              </div>
+              <div className="text-xs font-semibold text-[#c8e635]">{activeCharacter.role}</div>
+              <p className="text-[13px] text-zinc-300 leading-relaxed pt-1">{activeCharacter.bio}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

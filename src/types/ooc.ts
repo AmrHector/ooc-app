@@ -34,6 +34,18 @@ export interface StartingScenario {
   prologue: string;
 }
 
+export interface StoryCharacter {
+  name: string;
+  role: string;
+  bio: string;
+  image?: string;
+}
+
+export interface StoryGalleryItem {
+  label: string;
+  src: string;
+}
+
 export interface StoryItem {
   rank: number;
   id: string;
@@ -54,6 +66,8 @@ export interface StoryItem {
   systemPrompt: string;
   openingChoices: string[];
   openingImage?: string;
+  characters?: StoryCharacter[];
+  galleryImages?: StoryGalleryItem[];
   startingScenarios?: StartingScenario[];
   worldDefaults?: {
     date: string;

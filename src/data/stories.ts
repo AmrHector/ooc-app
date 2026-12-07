@@ -1,5 +1,21 @@
 import { StoryComment, StoryItem } from '../types/ooc';
 import { findEnrichedBible } from './storyLore';
+import { EXTRACTED_MEDIA, ExtractedStoryMedia } from './extractedMedia';
+
+function findExtractedMedia(title: string): ExtractedStoryMedia | undefined {
+  if (EXTRACTED_MEDIA[title]) return EXTRACTED_MEDIA[title];
+  const norm = title.toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const [k, v] of Object.entries(EXTRACTED_MEDIA)) {
+    if (k.toLowerCase().replace(/[^a-z0-9]/g, '') === norm) return v;
+  }
+  return undefined;
+}
+
+function titleCaseName(name: string): string {
+  return name
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 interface RawRankRow {
   rank: number;
@@ -112,6 +128,9 @@ const RAW_TOP_100: RawRankRow[] = [
   { rank: 98, title: 'Cianis Dating Inn', views: '249.8K', author: 'OOC', original: true, genre: 'Fantasy', tagline: 'Our solo fantasy inn becomes a haven for wandering adventurers.' },
   { rank: 99, title: 'First National Hunter Academy', views: '388K', author: 'OOC', original: true, genre: 'Action', tagline: 'Mana blades and dungeon clear drills at dawn.' },
   { rank: 100, title: 'Im FRank but My Summons Are SSS-Rank', views: '14.3K', author: 'OOC', original: true, genre: 'Fantasy', tagline: 'Lowest physical stat in the class—highest-tier mythical summons.' },
+  { rank: 101, title: 'I Became the Fave Doll of an S Class Gal Hunter', views: '890K', author: 'OOC', original: true, genre: 'Fantasy', tagline: 'Yahoo~! Testing new gear!' },
+  { rank: 102, title: 'Special Admission for the Failing Student', views: '410K', author: 'OOC', original: true, genre: 'Fantasy', tagline: 'Stuck with a special admission to a sword academy.' },
+  { rank: 103, title: 'I Possessed a Summoned Beast at the Academy', views: '360K', author: 'OOC', original: true, genre: 'Fantasy', tagline: 'Estelle’s dead summoning circle finally answers at 3:12 AM.' },
 ];
 
 const OP_SKILL_2_PROLOGUE = `One moment, you're alive.
@@ -139,6 +158,12 @@ The panel finishes materializing.
 Five selections pulse softly beneath the display.`;
 
 export const FEATURED_STORIES = [
+  {
+    rank: 101,
+    title: 'I Became the Fave Doll of an S Class Gal Hunter',
+    subtitle: 'Rescued unscathed from an SS-rank Collapse Zone by Han Sena.',
+    image: '/assets/ooc_media/r13_i_became_the_fave_doll_of_an_s_class/cover.jpg',
+  },
   {
     rank: 47,
     title: 'A Menhera and Yandere Both Love Me No Way',
@@ -251,9 +276,66 @@ function buildGenreFallbackDefaults(item: RawRankRow): NonNullable<StoryItem['wo
 
 export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
   const padRank = String(item.rank).padStart(3, '0');
-  const cover = `/assets/covers/cover_${padRank}.jpg`;
   const isOpSkill2 = item.rank === 29;
   const bible = findEnrichedBible(item.title);
+  const media = findExtractedMedia(item.title);
+  const cover =
+    item.rank > 100 && media?.coverLocal
+      ? media.coverLocal
+      : `/assets/covers/cover_${padRank}.jpg`;
+
+  const opSkill2Chars = [
+    {
+      name: 'Reina Vance & Adventurer Party',
+      role: 'Quest Party — Westwood Clearing',
+      bio: 'A four-person party tracking a basilisk quest target through Westwood.',
+      image: '/assets/scenes/party.jpg',
+    },
+    {
+      name: 'Westwood Basilisk',
+      role: '15-Meter Apex Reptile',
+      bio: 'Oily greenish-black scales, corrosive acid breath, roaming Deep Forest.',
+      image: '/assets/scenes/basilisk.jpg',
+    },
+  ];
+
+  const opSkill2Gallery = [
+    { label: 'SYSTEM Skill Panel', src: '/assets/scenes/system.jpg' },
+    { label: 'Continent of Arden Map', src: '/assets/scenes/arden_map.jpg' },
+    { label: 'Westwood Basilisk', src: '/assets/scenes/basilisk.jpg' },
+    { label: 'Reina & Adventurer Party', src: '/assets/scenes/party.jpg' },
+    { label: 'Vesper & Golden Coast', src: '/assets/scenes/vesper_map.jpg' },
+    { label: 'Calder & Ironridge', src: '/assets/scenes/calder_port.jpg' },
+  ];
+
+  const characters = isOpSkill2
+    ? opSkill2Chars
+    : (media?.characters ?? []).map((c) => ({
+        name: titleCaseName(c.name),
+        role: c.role || 'Story Character',
+        bio: c.bio || `${titleCaseName(c.name)} from ${item.title}.`,
+        image: c.image,
+      }));
+
+  const galleryImages = isOpSkill2
+    ? opSkill2Gallery
+    : media?.storyImages ?? [];
+
+  const totalImages = isOpSkill2
+    ? 50
+    : Math.max(
+        bible?.imageCount ?? 12 + (item.rank % 24),
+        characters.filter((c) => c.image).length + galleryImages.length,
+      );
+
+  const castSummary =
+    characters.length > 0
+      ? `\nKey Characters in This Story: ${characters
+          .slice(0, 14)
+          .map((c) => `${c.name}${c.role ? ` (${c.role})` : ''}`)
+          .join(', ')}.`
+      : '';
+
   const defaults = isOpSkill2
     ? {
         date: 'Monday, Jan 1, 742 A.E.',
@@ -279,13 +361,13 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
     cover,
     genre: item.genre,
     audience: bible?.audience ?? 'All-oriented',
-    imageCount: isOpSkill2 ? 50 : bible?.imageCount ?? 12 + (item.rank % 24),
+    imageCount: totalImages,
     tagline: bible?.tagline ?? item.tagline ?? 'Enter a living AI-directed world where every choice reshapes the plot.',
     tags: isOpSkill2
       ? ['#Fantasy', '#Isekai', '#RPG', '#System', '#World']
       : bible?.tags ?? [`#${item.genre}`, '#OOC', '#Interactive', '#Storytelling'],
-    likesCount: isOpSkill2 ? '28.7K' : `${(1.2 + ((101 - item.rank) * 0.4)).toFixed(1)}K`,
-    commentsCount: isOpSkill2 ? '14.5K' : `${Math.max(120, (101 - item.rank) * 95)}`,
+    likesCount: isOpSkill2 ? '28.7K' : `${(1.2 + (Math.max(1, 104 - item.rank) * 0.4)).toFixed(1)}K`,
+    commentsCount: isOpSkill2 ? '14.5K' : `${Math.max(120, Math.max(1, 104 - item.rank) * 95)}`,
     prologue: isOpSkill2
       ? OP_SKILL_2_PROLOGUE
       : bible?.prologue ??
@@ -320,7 +402,11 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
             text: `${item.tagline} Dynamic factions, persistent relationships, and real-time consequences tracked across every turn.`,
           },
         ],
-    openingImage: isOpSkill2 ? '/assets/scenes/system.jpg' : undefined,
+    openingImage: isOpSkill2
+      ? '/assets/scenes/system.jpg'
+      : galleryImages[0]?.src ?? characters.find((c) => c.image)?.image,
+    characters,
+    galleryImages,
     startingScenarios: bible?.startingScenarios,
     openingChoices: isOpSkill2
       ? [
@@ -334,10 +420,10 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
           'Check my belongings and talk to the nearest person to learn what is happening.',
         ],
     worldDefaults: defaults,
-    systemPrompt: isOpSkill2
+    systemPrompt: (isOpSkill2
       ? `You are the AI Dungeon Master for "Reincarnated With an OP Skill 2" by Nuzelle. Setting: The continent of Arden (cities: Haven, Vesper, Gold Coast, Calder, Ironridge, Riven, Solen, Marrow, Monster Lands). Maintain strict RPG continuity with Aurel Bank currency (₳), cooldowns, and Arden geography.`
       : bible?.systemPrompt ??
-        `You are the AI Dungeon Master for "${item.title}" by ${item.author} (Genre: ${item.genre}). Premise: ${item.tagline}. Write vivid OOC-style interactive light-novel prose with named NPCs, Name | "Dialogue" lines, real progression, and tight RPG status continuity.`,
+        `You are the AI Dungeon Master for "${item.title}" by ${item.author} (Genre: ${item.genre}). Premise: ${item.tagline}. Write vivid OOC-style interactive light-novel prose with named NPCs, Name | "Dialogue" lines, real progression, and tight RPG status continuity.`) + castSummary,
   };
 });
 

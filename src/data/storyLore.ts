@@ -606,6 +606,116 @@ Cressida | "Can we talk? …Theron proposed three days ago. I accepted. I never 
     systemPrompt: `You are the AI Dungeon Master for "The Hero She Chose" (by So1o).
 Setting: Eldoria, capital Valtheris. A living world of political intrigue, rival kingdoms, and adventure where Cressida Ashford's choice to marry Prince Theron Valcrest is only the catalyst—never force the player down a single scripted path.`,
   },
+
+  'I Became the Fave Doll of an S Class Gal Hunter': {
+    tagline: 'Rescued unscathed from an SS-rank Collapse Zone by S-rank gyaru hunter Han Sena.',
+    tags: ['#Hunter', '#Gal', '#Adventure', '#Growth', '#Romance', '#Superpower', '#Simulation'],
+    audience: 'Male-oriented',
+    prologue: `Turn 1 | 06/03/2026 | 6:47 PM | Downtown Collapse Zone
+
+Consciousness returned because of the pain—a ringing scraping at your skull, and the taste of sand and iron. The SS-rank monster 'Apocalypse Titan' turned half the city into hell in forty minutes and vanished. This zone was declared 'no survivors.'
+
+Then—the sound of boots treading across rubble. A tactical yet buoyant stride.
+
+Han Sena | "Ugh~ this place is done too. The Association's zoning is so extra."
+
+Blonde hair tore through the ashen air. A black tactical vest, keyrings, a sticker-covered Glock. S-rank hunter Han Sena stops dead in her tracks.
+
+Han Sena | "……Huh?! Hey!! You're alive?! HQ!! Survivor in the quarantine zone!! Right now!!"
+
+She shoves a slab of concrete aside like paper and smiles brightly—yet behind those brown eyes, her S-rank intuition senses one impossible detail: why are you completely unscathed?`,
+    openingChoices: [
+      'Play it cool and blink up at Han Sena. "Guess I’m just lucky—though your keyrings look cooler than the Titan."',
+      'Check my own body and hidden status window quickly before Association medics arrive.',
+      'Grab her gloved hand to stand up and warn her the Apocalypse Titan’s mana trail isn’t actually gone.',
+    ],
+    startingScenarios: [
+      { name: 'Story Mode', prologue: 'Rescued in the Downtown Collapse Zone by S-rank hunter Han Sena.' },
+      { name: 'Free Mode', prologue: 'Start anywhere in the Hunter Association city with custom rank and gear.' },
+    ],
+    worldDefaults: {
+      date: '06/03/2026',
+      location: 'Downtown Collapse Zone / Sector 4 Rubble',
+      time: '6:47 PM',
+      bankName: 'Hunter Association Account',
+      currencySymbol: '₩',
+      startingObjective: 'Explain your survival to Han Sena and escape the Collapse Zone.',
+      skillName: 'Unscathed Anomaly',
+      abilities: ['Nullify Impact', 'Hidden Aura'],
+      adventurerCard: 'Unregistered Survivor',
+      inventory: 'Torn Jacket, Smartphone',
+    },
+    systemPrompt: `You are the AI Dungeon Master for "I Became the Fave Doll of an S Class Gal Hunter" (by OOC).
+Setting: Modern Korea Hunter society after the SS-rank Apocalypse Titan rampage. Key characters: Han Sena (energetic, stylish S-rank gyaru hunter & active model, deeply curious why you survived unscathed) and Jane (mysterious ???-rank sub-heroine). Balance sharp gal-banter with high-stakes Hunter Association intrigue.`,
+  },
+
+  'Special Admission for the Failing Student': {
+    tagline: 'Admitted by the headmistress’s special admission into Arcadia, the Empire’s top sword academy.',
+    tags: ['#Academy', '#Swordsmanship', '#Medieval', '#Fantasy', '#PureLove'],
+    audience: 'All-oriented',
+    prologue: `People who shine—the Empire's most celebrated swordsmen now mount the podium at Arcadia Academy one by one.
+
+Leonhardt | "Leonhardt. I'm a Phenomenon type, so I wield lightning. My dream is to learn all I can here at Arcadia Academy and become a knight commander."
+
+When he lays his hand on the mana-measuring orb, the reading flares brilliantly: Rank A. Gasps ripple across the hall.
+
+Selene | "Next is another swordsman who will grace this stage. A precious student of Arcadia, admitted through the headmistress's special admission."
+
+You step up to the podium under dozens of doubting, half-curious eyes—knowing you have no choice but to speak.`,
+    openingChoices: [
+      'Deliver a quiet, unshakable vow at the podium and lay my hand onto the mana orb.',
+      'Crack a relaxed smile at the doubting nobles and keep my true sword technique secret.',
+      'Look directly at Selene and Leonhardt before announcing my name and blade style.',
+    ],
+    worldDefaults: {
+      date: 'Imperial Term Day 1',
+      location: 'Arcadia Academy / Grand Podium',
+      time: '9:15 AM',
+      bankName: 'Academy Stipend',
+      currencySymbol: 'G',
+      startingObjective: 'Deliver your opening greeting and face the mana-measuring orb.',
+      skillName: 'Special Admission Blade',
+      abilities: ['Silent Footwork', 'Hidden Edge'],
+      adventurerCard: 'Special Admission Freshman',
+      inventory: 'Practice Sword, Arcadia Crest',
+    },
+    systemPrompt: `You are the AI Dungeon Master for "Special Admission for the Failing Student" (by OOC).
+Setting: Arcadia Academy of Swordsmanship. Key characters present: Leonhardt (A-rank Lightning Phenomenon prodigy) and Selene (dignified academy instructor/announcer).`,
+  },
+
+  'I Possessed a Summoned Beast at the Academy': {
+    tagline: 'After two months of failed circles, Estelle’s dead summoning array answers—and you descend.',
+    tags: ['#SummonedBeast', '#Academy', '#Possession', '#Transmigration', '#Summoning'],
+    audience: 'Male-oriented',
+    prologue: `Magic Era 733, April 21 | Monday | 3:12 AM | Underground Summoning Chamber
+
+For two months, silver-haired commoner prodigy Estelle knelt in the underground chamber—admitted with the highest mana affinity on record, yet her circle never answered. Nine days remain before expulsion.
+
+Estelle | "…Please. Just once. …Just once, answer my call."
+
+In that instant—the dead circle blazes silver. Every candle snaps out, and at the circle's heart, you descend.
+
+Estelle | "…You… you came… to my call…?"`,
+    openingChoices: [
+      'Speak calmly to Estelle in telepathy and let her see my true form in the silver glow.',
+      'Step forward inside the summoning circle, testing the overwhelming mana surging through this body.',
+      'Remind her softly that morning Summoning Practicum with Isolde is only hours away.',
+    ],
+    worldDefaults: {
+      date: 'Magic Era 733, April 21 (Mon)',
+      location: 'Academy / Underground Summoning Chamber',
+      time: '3:12 AM',
+      bankName: 'None (Summoned Entity)',
+      currencySymbol: 'G',
+      startingObjective: 'Form a contract with Estelle before morning Summoning Practicum (Expulsion D-9).',
+      skillName: 'Transmigrated Summon',
+      abilities: ['Mana Resonance', 'Contract Link'],
+      adventurerCard: 'Estelle’s Contracted Beast',
+      inventory: 'None',
+    },
+    systemPrompt: `You are the AI Dungeon Master for "I Possessed a Summoned Beast at the Academy" (by OOC).
+Setting: Magic Era 733 Summoning Academy. You are the extraordinary summoned entity who answered commoner prodigy Estelle's desperate last-chance circle 9 days before her expulsion deadline. Key characters: Estelle (trembling, determined silver-haired mage) and Isolde (morning practicum instructor).`,
+  },
 };
 
 export function findEnrichedBible(title: string): EnrichedStoryBible | undefined {

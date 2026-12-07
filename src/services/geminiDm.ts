@@ -328,6 +328,18 @@ export async function generateDmTurn(params: {
     .reverse()
     .find((m) => m.role === 'assistant' && m.choices?.length)?.choices ?? [];
 
+  const shownImages = new Set(messages.map((m) => m.image).filter(Boolean) as string[]);
+  const artworkCandidates: { key: string; src: string }[] = [
+    ...(story.characters ?? [])
+      .filter((c) => c.image && !shownImages.has(c.image))
+      .slice(0, 18)
+      .map((c) => ({ key: c.name, src: c.image! })),
+    ...(story.galleryImages ?? [])
+      .filter((g) => !shownImages.has(g.src))
+      .slice(0, 8)
+      .map((g) => ({ key: g.label, src: g.src })),
+  ];
+
   const prompt = `
 ${story.systemPrompt}
 
@@ -337,6 +349,7 @@ CRITICAL ANTI-REPETITION & PROGRESSION RULES:
 3. Keep strict continuity with the Story Event Ledger and current RPG HUD below. Every turn must change something meaningful (time, location, NPC dialogue, clues, combat outcome, or objective).
 4. Write in authentic OOC light-novel / interactive anime style: crisp sensory paragraphs, occasional punchy single-line beats, **bold** emphasis on key impact words, and spoken lines formatted strictly as: Name | "Dialogue".
 5. Provide 3 genuinely NEW, concrete next-action choices that move the plot forward (never repeat prior choices).
+6. If a new character or scene from Available Artwork enters or dominates this turn, set "sceneImageKey" to that exact key; otherwise set it to null.
 
 Story Title: ${story.title} (${story.genre})
 Player Avatar: ${avatarName}
@@ -345,6 +358,7 @@ Writing Style: ${writingStyle}
 Target Length: ${lengthDepth}
 Player Notes: ${userNotes || 'None'}
 Key Memories: ${memories.length ? memories.join(' | ') : 'None'}
+Available Artwork Keys (unshown so far): ${artworkCandidates.map((a) => a.key).join(', ') || 'None'}
 
 Previous Events Ledger (DO NOT REPEAT THESE BEATS):
 ${ledger || '(Opening turn)'}
@@ -380,6 +394,7 @@ Respond ONLY as valid JSON matching this schema:
     "turn": ${nextTurn}
   },
   "infoBanner": null,
+  "sceneImageKey": null,
   "choices": [
     "Fresh action choice 1 with bold hook sentence.",
     "Fresh action choice 2.",
@@ -424,8 +439,30 @@ Respond ONLY as valid JSON matching this schema:
             }
           : undefined;
 
+      const narrativeText = String(parsed.narrative);
+      let matchedImage: string | undefined;
+
+      if (typeof parsed.sceneImageKey === 'string' && parsed.sceneImageKey.trim()) {
+        const keyLower = parsed.sceneImageKey.trim().toLowerCase();
+        const found = artworkCandidates.find(
+          (a) => a.key.toLowerCase() === keyLower || a.key.toLowerCase().includes(keyLower),
+        );
+        if (found) matchedImage = found.src;
+      }
+
+      // Auto-reveal an unshown character portrait if Gemini introduces that character in dialogue/prose
+      if (!matchedImage) {
+        const narLower = narrativeText.toLowerCase();
+        const autoMatch = artworkCandidates.find((a) => {
+          const firstWord = a.key.toLowerCase().split(/\s+/)[0];
+          return firstWord.length >= 3 && narLower.includes(firstWord);
+        });
+        if (autoMatch) matchedImage = autoMatch.src;
+      }
+
       return {
-        narrative: String(parsed.narrative),
+        narrative: narrativeText,
+        image: matchedImage,
         hud: parsed.hud
           ? {
               date: String(parsed.hud.date ?? lastHud.date),
