@@ -29,6 +29,11 @@ export interface StoryComment {
   likes: number;
 }
 
+export interface StartingScenario {
+  name: string;
+  prologue: string;
+}
+
 export interface StoryItem {
   rank: number;
   id: string;
@@ -49,6 +54,7 @@ export interface StoryItem {
   systemPrompt: string;
   openingChoices: string[];
   openingImage?: string;
+  startingScenarios?: StartingScenario[];
   worldDefaults?: {
     date: string;
     location: string;
@@ -56,6 +62,10 @@ export interface StoryItem {
     bankName: string;
     currencySymbol: string;
     startingObjective: string;
+    skillName?: string;
+    abilities?: string[];
+    adventurerCard?: string;
+    inventory?: string;
   };
 }
 

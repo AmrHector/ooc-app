@@ -7,7 +7,7 @@ import { StoryInfoView } from './components/StoryInfoView';
 import { BottomNav, HistoryView, MyProfileView, MyTitlesView } from './components/TabsAndNav';
 import { DEFAULT_AVATARS, MODEL_TIERS } from './data/models';
 import { STORIES } from './data/stories';
-import { generateDmTurn } from './services/geminiDm';
+import { generateDmTurn, getInitialHudForStory } from './services/geminiDm';
 import {
   ChatMessage,
   MainTab,
@@ -36,6 +36,7 @@ function createInitialSession(story: StoryItem, avatarName: string): StorySessio
     id: `m-${Date.now()}`,
     role: 'assistant',
     content: story.prologue,
+    hud: isOpSkill2 ? undefined : getInitialHudForStory(story),
     image: story.openingImage,
     isSkillPrompt: isOpSkill2,
     choices: story.openingChoices,

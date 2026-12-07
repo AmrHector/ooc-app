@@ -1,4 +1,5 @@
 import { StoryComment, StoryItem } from '../types/ooc';
+import { findEnrichedBible } from './storyLore';
 
 interface RawRankRow {
   rank: number;
@@ -176,10 +177,97 @@ export const FEATURED_STORIES = [
   },
 ];
 
+function buildGenreFallbackDefaults(item: RawRankRow): NonNullable<StoryItem['worldDefaults']> {
+  const g = item.genre.toLowerCase();
+  if (g === 'romance') {
+    return {
+      date: 'Day 1',
+      location: `${item.title} / Starting Scene`,
+      time: '4:15 PM',
+      bankName: 'Personal Wallet',
+      currencySymbol: '$',
+      startingObjective: 'Navigate the opening encounter and build rapport.',
+      skillName: 'Social Intuition',
+      abilities: ['Sharp Observation', 'Genuine Charm'],
+      adventurerCard: 'Protagonist',
+      inventory: 'Smartphone, Keys',
+    };
+  }
+  if (g === 'academy') {
+    return {
+      date: 'Spring Term, Day 1',
+      location: `${item.title} / Main Courtyard`,
+      time: '8:30 AM',
+      bankName: 'Student Stipend',
+      currencySymbol: '₡',
+      startingObjective: 'Attend orientation and establish your campus standing.',
+      skillName: 'Latent Talent',
+      abilities: ['Combat Readiness', 'Mana Sense'],
+      adventurerCard: '1st Year Cadet',
+      inventory: 'Student ID, Academy Uniform',
+    };
+  }
+  if (g === 'sci-fi') {
+    return {
+      date: 'Cycle 01',
+      location: `${item.title} / Sector Dock`,
+      time: '09:00',
+      bankName: 'Orbital Credit',
+      currencySymbol: '₡',
+      startingObjective: 'Assess your tactical gear and respond to the mission alert.',
+      skillName: 'Neural Interface',
+      abilities: ['Tactical Scan', 'Overdrive'],
+      adventurerCard: 'Registered Operative',
+      inventory: 'Comm-Slate, Sidearm',
+    };
+  }
+  if (g === 'urban' || g === 'action') {
+    return {
+      date: 'Day 1',
+      location: `${item.title} / Downtown District`,
+      time: '7:45 PM',
+      bankName: 'City Bank',
+      currencySymbol: '$',
+      startingObjective: 'Survive the opening clash and seize control of the situation.',
+      skillName: 'Combat Instinct',
+      abilities: ['Quick Reflexes', 'Threat Detection'],
+      adventurerCard: 'Unranked',
+      inventory: 'Smartphone, Jacket',
+    };
+  }
+  return {
+    date: 'Day 1',
+    location: `${item.title} / Crossroads`,
+    time: '9:00 AM',
+    bankName: 'Guild Vault',
+    currencySymbol: 'G',
+    startingObjective: 'Explore the opening scene and uncover your first quest.',
+    skillName: 'Awakened Potential',
+    abilities: ['Sense Danger', 'First Strike'],
+    adventurerCard: 'Initiate',
+    inventory: 'Traveler Pack',
+  };
+}
+
 export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
   const padRank = String(item.rank).padStart(3, '0');
   const cover = `/assets/covers/cover_${padRank}.jpg`;
   const isOpSkill2 = item.rank === 29;
+  const bible = findEnrichedBible(item.title);
+  const defaults = isOpSkill2
+    ? {
+        date: 'Monday, Jan 1, 742 A.E.',
+        location: 'Aetheria / Arden / Westwood / — / —',
+        time: '8:00 AM',
+        bankName: 'Aurel Bank: Haven (265 km)',
+        currencySymbol: '₳',
+        startingObjective: 'Survive and explore.',
+        skillName: 'Skill Thief',
+        abilities: ['Time Stop (5 sec) — 30s cooldown'],
+        adventurerCard: 'Unregistered',
+        inventory: 'None',
+      }
+    : bible?.worldDefaults ?? buildGenreFallbackDefaults(item);
 
   return {
     rank: item.rank,
@@ -190,17 +278,18 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
     original: item.original,
     cover,
     genre: item.genre,
-    audience: 'All-oriented',
-    imageCount: isOpSkill2 ? 50 : 12 + (item.rank % 24),
-    tagline: item.tagline ?? 'Enter a living AI-directed world where every choice reshapes the plot.',
+    audience: bible?.audience ?? 'All-oriented',
+    imageCount: isOpSkill2 ? 50 : bible?.imageCount ?? 12 + (item.rank % 24),
+    tagline: bible?.tagline ?? item.tagline ?? 'Enter a living AI-directed world where every choice reshapes the plot.',
     tags: isOpSkill2
       ? ['#Fantasy', '#Isekai', '#RPG', '#System', '#World']
-      : [`#${item.genre}`, '#OOC', '#Interactive', '#Storytelling'],
+      : bible?.tags ?? [`#${item.genre}`, '#OOC', '#Interactive', '#Storytelling'],
     likesCount: isOpSkill2 ? '28.7K' : `${(1.2 + ((101 - item.rank) * 0.4)).toFixed(1)}K`,
     commentsCount: isOpSkill2 ? '14.5K' : `${Math.max(120, (101 - item.rank) * 95)}`,
     prologue: isOpSkill2
       ? OP_SKILL_2_PROLOGUE
-      : `${item.tagline}\n\nThe scene opens as your pulse steadies and the world sharpens around you. Every word you speak and every move you make will ripple across the narrative.`,
+      : bible?.prologue ??
+        `${item.tagline}\n\nThe scene opens cleanly in ${defaults.location}. Around you, voices murmur and tension builds—the moment you make your first move, the story's clock starts ticking.`,
     loreSections: isOpSkill2
       ? [
           {
@@ -225,42 +314,30 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
             text: 'Every city in Arden has its own history, culture, people, and secrets waiting to be discovered. Welcome to Arden—your journey starts here.',
           },
         ]
-      : [
+      : bible?.loreSections ?? [
           {
             heading: `World Overview — ${item.title}`,
             text: `${item.tagline} Dynamic factions, persistent relationships, and real-time consequences tracked across every turn.`,
           },
         ],
     openingImage: isOpSkill2 ? '/assets/scenes/system.jpg' : undefined,
+    startingScenarios: bible?.startingScenarios,
     openingChoices: isOpSkill2
       ? [
           "I'll choose Skill Thief. If I'm starting over, I might as well stack the deck.",
           "This feels like a trap. I'm not picking anything yet. What exactly are you?",
           'I walk toward the display, smirk, and jab my finger hard at Authority.',
         ]
-      : [
-          'Take in my surroundings carefully before making a move.',
-          'Step forward and announce my presence with confidence.',
-          'Check my current status and inventory first.',
+      : bible?.openingChoices ?? [
+          'Survey the room, identify who holds power here, and look for an opening.',
+          'Step forward confidently and make my presence impossible to ignore.',
+          'Check my belongings and talk to the nearest person to learn what is happening.',
         ],
-    worldDefaults: isOpSkill2
-      ? {
-          date: 'Monday, Jan 1, 742 A.E.',
-          location: 'Aetheria / Arden / Westwood / — / —',
-          time: '8:00 AM',
-          bankName: 'Aurel Bank: Haven (265 km)',
-          currencySymbol: '₳',
-          startingObjective: 'Survive and explore.',
-        }
-      : {
-          date: 'Day 1',
-          location: `${item.genre} Sector / Starting Zone`,
-          time: '9:00 AM',
-          bankName: 'Guild Vault',
-          currencySymbol: '₵',
-          startingObjective: 'Begin the opening arc.',
-        },
-    systemPrompt: `You are the AI Dungeon Master for "${item.title}" by ${item.author} (Genre: ${item.genre}). Premise: ${item.tagline}. Write vivid second-person prose with crisp pacing, distinct dialogue formatting (Name | "Line"), reactive world consequences, and RPG status continuity.`,
+    worldDefaults: defaults,
+    systemPrompt: isOpSkill2
+      ? `You are the AI Dungeon Master for "Reincarnated With an OP Skill 2" by Nuzelle. Setting: The continent of Arden (cities: Haven, Vesper, Gold Coast, Calder, Ironridge, Riven, Solen, Marrow, Monster Lands). Maintain strict RPG continuity with Aurel Bank currency (₳), cooldowns, and Arden geography.`
+      : bible?.systemPrompt ??
+        `You are the AI Dungeon Master for "${item.title}" by ${item.author} (Genre: ${item.genre}). Premise: ${item.tagline}. Write vivid OOC-style interactive light-novel prose with named NPCs, Name | "Dialogue" lines, real progression, and tight RPG status continuity.`,
   };
 });
 
