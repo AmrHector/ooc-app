@@ -56,6 +56,9 @@ export const TierSelectorModal: React.FC<{
                   <span>{tier.name}</span>
                 </div>
                 <div className="text-[12.5px] text-zinc-400 mt-0.5">{tier.description}</div>
+                <div className="text-[10.5px] text-zinc-500 mt-0.5">
+                  {tier.targetParagraphs} • {tier.rateLimitHint}
+                </div>
               </div>
 
               <div className="inline-flex items-center gap-1 text-[13px] font-medium text-zinc-300">

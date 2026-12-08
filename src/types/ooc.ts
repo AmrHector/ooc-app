@@ -6,6 +6,12 @@ export interface ModelTier {
   description: string;
   cost: number;
   geminiModel: string;
+  fallbackModels: string[];
+  temperature: number;
+  maxOutputTokens: number;
+  targetParagraphs: string;
+  tierDirective: string;
+  rateLimitHint: string;
   color: string;
   badgeType: 'crown' | 'spark' | 'grid' | 'diamond' | 'star' | 'circle';
 }
@@ -113,6 +119,8 @@ export interface ChatMessage {
   truncated?: boolean;
   isModePrompt?: boolean;
   isSkillPrompt?: boolean;
+  tierUsed?: ModelTierId;
+  modelUsed?: string;
 }
 
 export interface StorySession {

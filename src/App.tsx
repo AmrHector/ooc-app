@@ -217,6 +217,8 @@ export default function App() {
         image: result.image,
         choices: result.choices,
         isModePrompt: result.modePrompt,
+        tierUsed: result.tierUsed ?? session.tierId,
+        modelUsed: result.modelUsed,
       };
 
       const nextUnlocked = result.image && !session.unlockedImages.includes(result.image)

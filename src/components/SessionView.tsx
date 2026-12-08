@@ -464,6 +464,12 @@ export const SessionView: React.FC<SessionViewProps> = ({
                   {copiedMsgId === msg.id && (
                     <span className="text-[11px] text-[#c8e635]">Copied</span>
                   )}
+                  {msg.modelUsed && (
+                    <span className="text-[10.5px] text-zinc-500 font-mono truncate max-w-[155px]">
+                      {msg.tierUsed ? `${msg.tierUsed.toUpperCase()} · ` : ''}
+                      {msg.modelUsed}
+                    </span>
+                  )}
                 </div>
 
                 {isLastAssistant && !isGenerating && (

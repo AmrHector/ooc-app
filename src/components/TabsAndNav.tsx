@@ -12,7 +12,7 @@ import {
   User,
   Zap,
 } from 'lucide-react';
-import { DEFAULT_AVATARS } from '../data/models';
+import { API_USAGE_LIMITS, DEFAULT_AVATARS } from '../data/models';
 import { MainTab, StoryItem, StorySession } from '../types/ooc';
 
 /* -------------------------------------------------------------------------- */
@@ -312,6 +312,34 @@ export const MyProfileView: React.FC<{
           )}
           {savedBanner && <span className="text-xs text-[#c8e635]">Saved!</span>}
         </div>
+      </div>
+
+      {/* API Usage Limits & Model Quotas */}
+      <div className="rounded-2xl bg-[#19191b] border border-white/10 p-4 space-y-3">
+        <div className="font-bold text-sm text-white">Gemini API Key Usage Limits</div>
+        <p className="text-[11.5px] text-zinc-400 leading-relaxed">
+          Your active Free Tier key hits <span className="text-amber-300 font-semibold">429 TooManyRequests</span>{' '}
+          if requests exceed RPM/RPD limits, or <span className="text-amber-300 font-semibold">503</span> during demand
+          spikes. Each tier automatically routes &amp; falls back cleanly.
+        </p>
+
+        {[API_USAGE_LIMITS.freeTier, API_USAGE_LIMITS.tier1].map((grp) => (
+          <div key={grp.projectId} className="space-y-1.5 pt-1">
+            <div className="text-[11px] font-semibold text-[#c8e635]">
+              {grp.label} <span className="text-zinc-500 font-mono">({grp.projectId})</span>
+            </div>
+            <div className="rounded-xl bg-[#222226] border border-white/5 divide-y divide-white/5">
+              {grp.rows.map((r) => (
+                <div key={r.model} className="px-2.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="text-zinc-200 font-medium truncate">{r.model}</span>
+                  <span className="text-zinc-400 font-mono shrink-0">
+                    {r.rpm} · {r.rpd}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Active Avatar Selector */}

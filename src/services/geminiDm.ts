@@ -9,6 +9,18 @@ export interface DmTurnResult {
   image?: string;
   choices: string[];
   modePrompt?: boolean;
+  tierUsed?: ModelTierId;
+  modelUsed?: string;
+}
+
+// Track temporary per-model 429/503 cooldowns so subsequent turns skip throttled endpoints
+const modelCooldownUntil = new Map<string, number>();
+
+function getDepthMultiplier(lengthDepth: string): number {
+  if (lengthDepth === 'Short') return 0.65;
+  if (lengthDepth === '1.5x Output') return 1.35;
+  if (lengthDepth === 'Long') return 1.65;
+  return 1.0;
 }
 
 export function getInitialHudForStory(story: StoryItem): HudState {
@@ -319,9 +331,10 @@ export async function generateDmTurn(params: {
   const nextTurn = lastHud.turn + 1;
 
   const ledger = buildEventLedger(messages);
+  const isCompactModel = tier.geminiModel.startsWith('gemma-') || tier.id === 'basic';
   const recentTranscript = messages
-    .slice(-8)
-    .map((m) => `${m.role === 'user' ? 'PLAYER ACTION' : 'DM NARRATIVE'}: ${m.content.slice(0, 1400)}`)
+    .slice(isCompactModel ? -4 : -8)
+    .map((m) => `${m.role === 'user' ? 'PLAYER ACTION' : 'DM NARRATIVE'}: ${m.content.slice(0, isCompactModel ? 700 : 1400)}`)
     .join('\n\n---\n\n');
 
   const priorChoices = [...messages]
@@ -340,8 +353,17 @@ export async function generateDmTurn(params: {
       .map((g) => ({ key: g.label, src: g.src })),
   ];
 
+  const tokenBudget = Math.min(
+    4096,
+    Math.max(450, Math.round(tier.maxOutputTokens * getDepthMultiplier(lengthDepth))),
+  );
+
   const prompt = `
 ${story.systemPrompt}
+
+ACTIVE GENERATION TIER (${tier.name.toUpperCase()} — ${tier.description}):
+${tier.tierDirective}
+Target Length: ${tier.targetParagraphs} (User Length Setting: ${lengthDepth}, Writing Style: ${writingStyle}).
 
 CRITICAL ANTI-REPETITION & PROGRESSION RULES:
 1. NEVER repeat, loop, or paraphrase scenes, openings, descriptions, or choices from earlier turns.
@@ -353,9 +375,6 @@ CRITICAL ANTI-REPETITION & PROGRESSION RULES:
 
 Story Title: ${story.title} (${story.genre})
 Player Avatar: ${avatarName}
-Quality Tier: ${tier.name} (${tier.description})
-Writing Style: ${writingStyle}
-Target Length: ${lengthDepth}
 Player Notes: ${userNotes || 'None'}
 Key Memories: ${memories.length ? memories.join(' | ') : 'None'}
 Available Artwork Keys (unshown so far): ${artworkCandidates.map((a) => a.key).join(', ') || 'None'}
@@ -375,9 +394,9 @@ ${recentTranscript}
 CURRENT PLAYER ACTION (Turn ${nextTurn}):
 ${userAction}
 
-Respond ONLY as valid JSON matching this schema:
+Respond ONLY with raw valid JSON matching this schema (no markdown code fences or commentary outside the JSON):
 {
-  "narrative": "Turn ${nextTurn}\\n\\nVivid multi-paragraph second-person prose advancing the story...",
+  "narrative": "Turn ${nextTurn}\\n\\nProse strictly matching ${tier.name.toUpperCase()} tier (${tier.targetParagraphs})...",
   "hud": {
     "date": "updated date string",
     "location": "Region / Area / Subarea",
@@ -404,28 +423,41 @@ Respond ONLY as valid JSON matching this schema:
 `;
 
   const ai = new GoogleGenAI({ apiKey: trimmedKey });
-  const candidateModels = Array.from(
-    new Set([tier.geminiModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']),
-  );
+  const rawChain = Array.from(new Set([tier.geminiModel, ...tier.fallbackModels, 'gemini-3.5-flash-lite']));
+  const now = Date.now();
+  const ready = rawChain.filter((m) => (modelCooldownUntil.get(m) ?? 0) <= now);
+  const cooling = rawChain.filter((m) => (modelCooldownUntil.get(m) ?? 0) > now);
+  const candidateModels = [...ready, ...cooling];
 
   let lastError = '';
 
   for (const modelName of candidateModels) {
     try {
-      const response = await ai.models.generateContent({
-        model: modelName,
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          temperature: 0.92,
-        },
-      });
+      const isGemma = modelName.startsWith('gemma-');
+      const config: Record<string, unknown> = {
+        temperature: tier.temperature,
+        maxOutputTokens: tokenBudget,
+      };
+      if (!isGemma) {
+        config.responseMimeType = 'application/json';
+      }
+
+      const response = await Promise.race([
+        ai.models.generateContent({
+          model: modelName,
+          contents: prompt,
+          config,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`Timeout after 16s on ${modelName}`)), 16000),
+        ),
+      ]);
 
       const rawText = response.text?.trim() ?? '';
       const parsed = tryParseJsonResponse(rawText);
 
       if (!parsed || !parsed.narrative) {
-        lastError = `Malformed response from ${modelName}`;
+        lastError = `Malformed JSON response from ${modelName}`;
         continue;
       }
 
@@ -463,6 +495,8 @@ Respond ONLY as valid JSON matching this schema:
       return {
         narrative: narrativeText,
         image: matchedImage,
+        tierUsed: tier.id,
+        modelUsed: modelName,
         hud: parsed.hud
           ? {
               date: String(parsed.hud.date ?? lastHud.date),
@@ -493,7 +527,16 @@ Respond ONLY as valid JSON matching this schema:
               ],
       };
     } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
+      const errMsg = err instanceof Error ? err.message : String(err);
+      lastError = `${modelName}: ${errMsg}`;
+      if (
+        errMsg.includes('429') ||
+        errMsg.includes('503') ||
+        errMsg.includes('RESOURCE_EXHAUSTED') ||
+        errMsg.includes('Timeout after')
+      ) {
+        modelCooldownUntil.set(modelName, Date.now() + 45000);
+      }
     }
   }
 
