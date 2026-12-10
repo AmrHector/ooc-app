@@ -6,6 +6,7 @@ import { SessionView } from './components/SessionView';
 import { StoryInfoView } from './components/StoryInfoView';
 import { BottomNav, HistoryView, MyProfileView, MyTitlesView } from './components/TabsAndNav';
 import { DEFAULT_AVATARS, MODEL_TIERS } from './data/models';
+import { buildPreloadedSessions } from './data/preloadedSessions';
 import { STORIES } from './data/stories';
 import { generateDmTurn, getInitialHudForStory } from './services/geminiDm';
 import {
@@ -67,11 +68,15 @@ export default function App() {
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
 
   const [sessions, setSessions] = useState<StorySession[]>(() => {
+    const preloaded = buildPreloadedSessions();
     try {
       const raw = localStorage.getItem(STORAGE_SESSIONS);
-      return raw ? JSON.parse(raw) : [];
+      const parsed: StorySession[] = raw ? JSON.parse(raw) : [];
+      const existingIds = new Set(parsed.map((s) => s.id));
+      const missingPreloaded = preloaded.filter((p) => !existingIds.has(p.id));
+      return [...missingPreloaded, ...parsed];
     } catch {
-      return [];
+      return preloaded;
     }
   });
 
@@ -154,9 +159,11 @@ export default function App() {
   };
 
   const handleResumeForStory = (story: StoryItem) => {
-    const existing = sessions.find((s) => s.storyId === story.id);
-    if (existing) {
-      setActiveSessionId(existing.id);
+    const matching = sessions
+      .filter((s) => s.storyId === story.id)
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+    if (matching.length > 0) {
+      setActiveSessionId(matching[0].id);
       setSelectedStory(null);
     }
   };

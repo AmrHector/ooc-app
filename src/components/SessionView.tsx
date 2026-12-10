@@ -43,15 +43,66 @@ const SLASH_COMMANDS = [
   { cmd: '/recap', desc: 'Summarize events and active quests so far' },
 ];
 
+const SCENE_HEADER_REGEX = /^D\d+\s*\|/;
+
+const renderDialogueOrInline = (text: string): React.ReactNode => {
+  // Full-line bracketed system notification (supports nested brackets like F[60/100])
+  const trimmed = text.trim();
+  if (/^\[[^\n]+\]$/.test(trimmed)) {
+    return (
+      <span className="font-sans text-[13px] font-medium text-sky-300 bg-sky-500/10 border border-sky-400/20 rounded px-1.5 py-0.5 inline-block my-0.5">
+        {trimmed}
+      </span>
+    );
+  }
+  // Highlight speaker dialogue line: 💬Name | "Dialogue" or Name | "Dialogue"
+  const speakerMatch = text.match(/^((?:💬\s*)?[^|\n]{1,36}\|)\s*([\s\S]+)$/);
+  if (speakerMatch) {
+    return (
+      <>
+        <span className="font-sans text-[13px] font-semibold text-amber-200/95 tracking-wide">
+          {speakerMatch[1]}
+        </span>{' '}
+        <span className="text-zinc-100">{renderFormattedParagraph(speakerMatch[2])}</span>
+      </>
+    );
+  }
+  // Highlight inline bracketed notifications like [Internal Mana Focus]
+  const bracketParts = text.split(/(\[[^\]]+\])/g);
+  if (bracketParts.length > 1) {
+    return bracketParts.map((part, idx) => {
+      if (part.startsWith('[') && part.endsWith(']')) {
+        return (
+          <span
+            key={idx}
+            className="font-sans text-[13px] font-medium text-sky-300 bg-sky-500/10 border border-sky-400/20 rounded px-1.5 py-0.5 inline-block my-0.5"
+          >
+            {part}
+          </span>
+        );
+      }
+      return <React.Fragment key={idx}>{renderFormattedParagraph(part)}</React.Fragment>;
+    });
+  }
+  return renderFormattedParagraph(text);
+};
+
 const renderFormattedParagraph = (text: string) => {
-  // Highlight **word** or quoted dialogue lines cleanly
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  // Highlight **bold** and *italic* cleanly
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/g);
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
-        <span key={i} className="text-zinc-400 font-semibold">
+        <span key={i} className="text-zinc-100 font-semibold">
           {part.slice(2, -2)}
         </span>
+      );
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={i} className="italic text-zinc-200">
+          {part.slice(1, -1)}
+        </em>
       );
     }
     return <React.Fragment key={i}>{part}</React.Fragment>;
@@ -67,6 +118,14 @@ const InfoHudCard: React.FC<{
 
   if (mode === 'hidden') return null;
 
+  const isOocAcademyHud = Boolean(
+    hud.tier ||
+      hud.affiliation ||
+      hud.skillsList?.length ||
+      hud.statsList?.length ||
+      hud.relationships?.length
+  );
+
   return (
     <div className="my-3 rounded-xl border border-white/15 bg-[#19191b] overflow-hidden">
       <button
@@ -77,7 +136,99 @@ const InfoHudCard: React.FC<{
         {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
 
-      {open && (
+      {open && isOocAcademyHud && (
+        <div className="p-3.5 text-[13px] leading-relaxed text-zinc-200 space-y-2 font-sans">
+          <div className="text-zinc-100 font-medium">
+            {hud.tier && (
+              <>
+                <span className="font-semibold text-white">Tier:</span> {hud.tier}
+              </>
+            )}
+            {hud.affiliation && (
+              <>
+                {' | '}
+                <span className="font-semibold text-white">Affiliation:</span> {hud.affiliation}
+              </>
+            )}
+          </div>
+          {(hud.title || hud.statusBadge) && (
+            <div className="text-zinc-300">
+              {hud.title && (
+                <>
+                  <span className="font-semibold text-white">Title:</span> {hud.title}
+                </>
+              )}
+              {hud.statusBadge && (
+                <>
+                  {hud.title ? ' | ' : ''}
+                  <span className="font-semibold text-white">Status:</span> {hud.statusBadge}
+                </>
+              )}
+            </div>
+          )}
+
+          {hud.skillsList && hud.skillsList.length > 0 && (
+            <div className="space-y-0.5 pt-1">
+              <div className="font-semibold text-white">Skills</div>
+              {hud.skillsList.map((sk, idx) => (
+                <div key={idx} className="text-zinc-300 text-[12.5px]">
+                  · {sk}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {mode === 'full' && hud.statsList && hud.statsList.length > 0 && (
+            <div className="space-y-0.5 pt-1">
+              <div className="font-semibold text-white">Stats</div>
+              {hud.statsList.map((st, idx) => (
+                <div key={idx} className="text-zinc-300 text-[12.5px]">
+                  · {st}
+                </div>
+              ))}
+              {hud.talentLine && (
+                <div className="text-zinc-300 text-[12.5px] pt-0.5">{hud.talentLine}</div>
+              )}
+            </div>
+          )}
+
+          {hud.condition && (
+            <div>
+              <span className="font-semibold text-white">Condition:</span> {hud.condition}
+            </div>
+          )}
+
+          {mode === 'full' && hud.inventory && (
+            <div>
+              💼: <span className="text-zinc-300">{hud.inventory}</span>
+            </div>
+          )}
+
+          {mode === 'full' && hud.relationships && hud.relationships.length > 0 && (
+            <div className="space-y-0.5 pt-1">
+              <div className="font-semibold text-white">Relationships</div>
+              {hud.relationships.map((rel, idx) => (
+                <div key={idx} className="text-zinc-300 text-[12.5px]">
+                  · {rel}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="pt-1 border-t border-white/10 text-[12px] text-zinc-400">
+            <div>
+              📅 {hud.date} · 📍 <span className="text-sky-300">{hud.location}</span> · 🕒 {hud.time}
+            </div>
+            {mode === 'full' && hud.objective && (
+              <div className="mt-0.5 text-zinc-300">
+                🎯 <span className="font-semibold text-white">Objective:</span> {hud.objective}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {open && !isOocAcademyHud && (
         <div className="p-3.5 text-[13px] leading-relaxed text-zinc-200 space-y-2 font-sans">
           <div>
             📅 <span className="font-semibold text-white">Date:</span> {hud.date}
@@ -299,6 +450,17 @@ export const SessionView: React.FC<SessionViewProps> = ({
                     );
                   }
 
+                  if (SCENE_HEADER_REGEX.test(trimmed)) {
+                    return (
+                      <div
+                        key={pIdx}
+                        className="font-sans text-[12px] font-semibold tracking-wide text-zinc-200 bg-[#1e1e22] border border-white/10 rounded-lg px-3 py-1.5"
+                      >
+                        {trimmed}
+                      </div>
+                    );
+                  }
+
                   if (trimmed.startsWith('C H O O S E')) {
                     return (
                       <div
@@ -312,7 +474,14 @@ export const SessionView: React.FC<SessionViewProps> = ({
 
                   return (
                     <p key={pIdx} className="whitespace-pre-line">
-                      {renderFormattedParagraph(para)}
+                      {para.includes('\n')
+                        ? para.split('\n').map((line, lIdx) => (
+                            <React.Fragment key={lIdx}>
+                              {lIdx > 0 && <br />}
+                              {renderDialogueOrInline(line)}
+                            </React.Fragment>
+                          ))
+                        : renderDialogueOrInline(para)}
                     </p>
                   );
                 })}

@@ -103,6 +103,15 @@ export interface HudState {
   abilities: string[];
   objective: string;
   turn: number;
+  tier?: string;
+  affiliation?: string;
+  title?: string;
+  statusBadge?: string;
+  skillsList?: string[];
+  statsList?: string[];
+  talentLine?: string;
+  condition?: string;
+  relationships?: string[];
 }
 
 export interface ChatMessage {

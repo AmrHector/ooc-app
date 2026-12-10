@@ -308,14 +308,57 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
     { label: 'Calder & Ironridge', src: '/assets/scenes/calder_port.jpg' },
   ];
 
+const LUMENCIA_CHARACTER_PROFILES: Record<string, { role: string; bio: string }> = {
+  Lucia: { role: '1st Year Student', bio: 'Composed Lumencia freshman navigating academy politics and sword-magic factions.' },
+  Isabel: { role: 'Princess · 1st Year', bio: 'Arrogant, calculating, and cruel imperial princess with sharp political instincts.' },
+  Rena: { role: '1st Year · 7-Circle Mage', bio: 'Unassuming first-year prodigy hiding terrifying seventh-circle arcane mastery.' },
+  Chloe: { role: '1st Year Student', bio: 'Self-interested, clever, and cunning student who always calculates the angle.' },
+  Sia: { role: '1st Year Student', bio: 'Sensible, cautious, and mysterious first-year classmate.' },
+  Aria: { role: 'Saintess · 3rd Year', bio: 'Benevolent, gentle, and clever imperial saintess revered across Lumencia.' },
+  Elena: { role: 'Head Instructor · Magic Dept.', bio: 'Intellectual, playful, and laid-back master guiding Magic Department freshmen.' },
+  Artemis: { role: 'Head Instructor · Knight Dept.', bio: 'Upright, principled, and strict vanguard instructor renowned for swordsmanship.' },
+  Ethera: { role: 'Mage Tower · Four Celestials', bio: 'Arrogant, intellectual, and unexpectedly innocent archmage of the Mage Tower.' },
+  Seriel: { role: 'Upperclassman · Lumencia', bio: 'Refined upperclassman with deep ties to noble academy circles.' },
+  Emily: { role: 'Headmaster · Four Celestials', bio: 'Innocent, playful, and brilliant headmaster overseeing Lumencia Academy.' },
+  Lilia: { role: '1st Year · Lilia Valenheart', bio: 'Bright and passionate freshman brimming with heroic resolve.' },
+  Anastasia: { role: 'Student Council President · 3rd Year', bio: 'Dignified, charismatic, and ambitious leader of the Student Council.' },
+  Elise: { role: '2nd Year · VP White Rose Society', bio: 'Gentle, realistic, and sociable sophomore who welcomes freshmen at the Main Hall.' },
+  Serena: { role: '1st Year · Serena Caldwin', bio: 'Introverted, calm, and perpetually tense first-year cadet.' },
+  Sera: { role: '1st Year Student', bio: 'Cynical, realistic, and prudish freshman in the Knight Department.' },
+  Laris: { role: '1st Year · Knight Department', bio: 'Composed, valiant perfectionist obsessed with pure swordsmanship.' },
+  'Lily Lumina': { role: 'God · Lumencia', bio: 'Transcendent deity watching over the fates of Asterion and Lumencia.' },
+};
+
+const findPrologueOpeningImage = (
+  prologue: string,
+  characters: { name: string; image?: string }[],
+): string | undefined => {
+  for (const ch of characters) {
+    if (!ch.image) continue;
+    const token = ch.name.trim().split(/\s+/)[0];
+    if (token.length < 3) continue;
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // Require capitalized whole-word appearance in the prologue (e.g. Sarah | "...")
+    const speakerOrMention = new RegExp(`\\b${escaped}\\b`);
+    if (speakerOrMention.test(prologue)) {
+      return ch.image;
+    }
+  }
+  return undefined;
+};
+
   const characters = isOpSkill2
     ? opSkill2Chars
-    : (media?.characters ?? []).map((c) => ({
-        name: titleCaseName(c.name),
-        role: c.role || 'Story Character',
-        bio: c.bio || `${titleCaseName(c.name)} from ${item.title}.`,
-        image: c.image,
-      }));
+    : (media?.characters ?? []).map((c) => {
+        const cleanName = titleCaseName(c.name);
+        const profile = item.title === 'Lumencia Academy' ? LUMENCIA_CHARACTER_PROFILES[cleanName] : undefined;
+        return {
+          name: cleanName,
+          role: profile?.role || c.role || 'Story Character',
+          bio: profile?.bio || c.bio || `${cleanName} from ${item.title}.`,
+          image: c.image,
+        };
+      });
 
   const galleryImages = isOpSkill2
     ? opSkill2Gallery
@@ -331,7 +374,7 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
   const castSummary =
     characters.length > 0
       ? `\nKey Characters in This Story: ${characters
-          .slice(0, 14)
+          .slice(0, 32)
           .map((c) => `${c.name}${c.role ? ` (${c.role})` : ''}`)
           .join(', ')}.`
       : '';
@@ -351,6 +394,11 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
       }
     : bible?.worldDefaults ?? buildGenreFallbackDefaults(item);
 
+  const resolvedPrologue = isOpSkill2
+    ? OP_SKILL_2_PROLOGUE
+    : bible?.prologue ??
+      `${item.tagline}\n\nThe scene opens cleanly in ${defaults.location}. Around you, voices murmur and tension builds—the moment you make your first move, the story's clock starts ticking.`;
+
   return {
     rank: item.rank,
     id: `story-${item.rank}`,
@@ -368,10 +416,7 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
       : bible?.tags ?? [`#${item.genre}`, '#OOC', '#Interactive', '#Storytelling'],
     likesCount: isOpSkill2 ? '28.7K' : `${(1.2 + (Math.max(1, 104 - item.rank) * 0.4)).toFixed(1)}K`,
     commentsCount: isOpSkill2 ? '14.5K' : `${Math.max(120, Math.max(1, 104 - item.rank) * 95)}`,
-    prologue: isOpSkill2
-      ? OP_SKILL_2_PROLOGUE
-      : bible?.prologue ??
-        `${item.tagline}\n\nThe scene opens cleanly in ${defaults.location}. Around you, voices murmur and tension builds—the moment you make your first move, the story's clock starts ticking.`,
+    prologue: resolvedPrologue,
     loreSections: isOpSkill2
       ? [
           {
@@ -404,7 +449,7 @@ export const STORIES: StoryItem[] = RAW_TOP_100.map((item) => {
         ],
     openingImage: isOpSkill2
       ? '/assets/scenes/system.jpg'
-      : galleryImages[0]?.src ?? characters.find((c) => c.image)?.image,
+      : findPrologueOpeningImage(resolvedPrologue, characters),
     characters,
     galleryImages,
     startingScenarios: bible?.startingScenarios,

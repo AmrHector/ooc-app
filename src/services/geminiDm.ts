@@ -236,7 +236,7 @@ function buildLocalFallbackResponse(
   };
 }
 
-function buildEventLedger(messages: ChatMessage[]): string {
+function buildEventLedger(messages: ChatMessage[], limit = 14): string {
   const lines: string[] = [];
   let turnNum = 0;
   for (let i = 0; i < messages.length; i++) {
@@ -250,7 +250,113 @@ function buildEventLedger(messages: ChatMessage[]): string {
       lines.push(`- Action ${turnNum}: "${m.content}" -> Outcome: ${outcomeSnippet}`);
     }
   }
-  return lines.slice(-12).join('\n');
+  return lines.slice(-limit).join('\n');
+}
+
+const HONORIFIC_PREFIX_RE =
+  /^(?:professor|headmaster|president|vice\s+president|princess|prince|saintess|instructor|master|sir|lady|lord|captain|commander|elder|doctor|dr\.?)\s+/i;
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+function stripHonorifics(name: string): string {
+  let prev = name.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = prev.replace(HONORIFIC_PREFIX_RE, '').trim();
+    if (next === prev) break;
+    prev = next;
+  }
+  return prev.toLowerCase();
+}
+
+function findCharacterByExactName(
+  candidate: string,
+  characters: { name: string; image?: string }[],
+): { name: string; image: string } | undefined {
+  const norm = stripHonorifics(candidate);
+  if (!norm || norm.length < 2) return undefined;
+
+  for (const c of characters) {
+    if (!c.image) continue;
+    const charNorm = stripHonorifics(c.name);
+    const charFirst = charNorm.split(/\s+/)[0];
+    if (norm === charNorm || (charFirst.length >= 3 && norm === charFirst)) {
+      return { name: c.name, image: c.image };
+    }
+    // Check multi-word speaker like "Elise Reihart" when character card is "Elise"
+    if (charNorm.length >= 3 && norm.split(/\s+/).includes(charNorm)) {
+      return { name: c.name, image: c.image };
+    }
+  }
+  return undefined;
+}
+
+export function matchPresentCharacterOrScene(
+  narrativeText: string,
+  story: StoryItem,
+  requestedKey: string | null | undefined,
+  prevTurnImage?: string,
+): string | undefined {
+  const picturedChars = (story.characters ?? []).filter((c) => Boolean(c.image));
+  const gallery = story.galleryImages ?? [];
+
+  // 1. Highest priority: explicit OOC dialogue speakers in the current narrative (e.g. 💬Elise | "...")
+  const speakerMatches: { name: string; image: string }[] = [];
+  for (const rawLine of narrativeText.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || /^D\d+\s*\|/.test(line)) continue;
+    const m = line.match(/^(?:💬\s*)?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ'. -]{1,34}?)\s*\|/);
+    if (!m) continue;
+    const matched = findCharacterByExactName(m[1], picturedChars);
+    if (matched && !speakerMatches.some((s) => s.image === matched.image)) {
+      speakerMatches.push(matched);
+    }
+  }
+
+  if (speakerMatches.length > 0) {
+    const freshSpeaker = speakerMatches.find((s) => s.image !== prevTurnImage);
+    return freshSpeaker?.image;
+  }
+
+  // 2. Next priority: Gemini's explicit sceneImageKey, ONLY verified to actually appear in narrativeText
+  if (typeof requestedKey === 'string' && requestedKey.trim()) {
+    const reqNorm = stripHonorifics(requestedKey);
+    const sceneMatch = gallery.find(
+      (g) => g.label.toLowerCase() === requestedKey.trim().toLowerCase(),
+    );
+    if (sceneMatch && sceneMatch.src !== prevTurnImage) {
+      return sceneMatch.src;
+    }
+
+    const charFromReq = picturedChars.find((c) => {
+      const charNorm = stripHonorifics(c.name);
+      return charNorm === reqNorm || charNorm.split(/\s+/)[0] === reqNorm;
+    });
+    if (charFromReq?.image && charFromReq.image !== prevTurnImage) {
+      const firstToken = stripHonorifics(charFromReq.name).split(/\s+/)[0];
+      if (firstToken.length >= 3) {
+        const capToken = firstToken.charAt(0).toUpperCase() + firstToken.slice(1);
+        if (new RegExp(`\\b${escapeRegex(capToken)}\\b`).test(narrativeText)) {
+          return charFromReq.image;
+        }
+      }
+    }
+  }
+
+  // 3. Conservative fallback: only if a pictured character explicitly speaks or enters in prose (no substring matching)
+  for (const c of picturedChars) {
+    if (!c.image || c.image === prevTurnImage) continue;
+    const rawFirst = c.name.trim().split(/\s+/)[0];
+    if (rawFirst.length < 3) continue;
+    const capToken = rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1);
+    const activeActionRe = new RegExp(
+      `(?:💬\\s*${escapeRegex(capToken)}|\\b${escapeRegex(capToken)}\\b\\s*(?:says|said|asks|asked|replies|replied|whispers|whispered|calls|called|greets|greeted|smiles|smiled|steps\\s+forward|enters|entered|arrives|arrived|appeared|answers|answered|interrupts|interrupted))`,
+    );
+    if (activeActionRe.test(narrativeText)) {
+      return c.image;
+    }
+  }
+
+  return undefined;
 }
 
 function tryParseJsonResponse(rawText: string): Record<string, any> | null {
@@ -330,28 +436,35 @@ export async function generateDmTurn(params: {
   const lastHud = getLastHud(messages, story);
   const nextTurn = lastHud.turn + 1;
 
-  const ledger = buildEventLedger(messages);
   const isCompactModel = tier.geminiModel.startsWith('gemma-') || tier.id === 'basic';
+  const ledger = buildEventLedger(messages, isCompactModel ? 10 : 16);
   const recentTranscript = messages
     .slice(isCompactModel ? -4 : -8)
-    .map((m) => `${m.role === 'user' ? 'PLAYER ACTION' : 'DM NARRATIVE'}: ${m.content.slice(0, isCompactModel ? 700 : 1400)}`)
+    .map((m) => `${m.role === 'user' ? 'PLAYER ACTION' : 'DM NARRATIVE'}: ${m.content.slice(0, isCompactModel ? 700 : 1600)}`)
     .join('\n\n---\n\n');
 
   const priorChoices = [...messages]
     .reverse()
     .find((m) => m.role === 'assistant' && m.choices?.length)?.choices ?? [];
 
-  const shownImages = new Set(messages.map((m) => m.image).filter(Boolean) as string[]);
+  const prevTurnImage = [...messages].reverse().find((m) => m.role === 'assistant')?.image;
   const artworkCandidates: { key: string; src: string }[] = [
     ...(story.characters ?? [])
-      .filter((c) => c.image && !shownImages.has(c.image))
-      .slice(0, 18)
+      .filter((c) => c.image)
+      .slice(0, 40)
       .map((c) => ({ key: c.name, src: c.image! })),
     ...(story.galleryImages ?? [])
-      .filter((g) => !shownImages.has(g.src))
-      .slice(0, 8)
+      .slice(0, 10)
       .map((g) => ({ key: g.label, src: g.src })),
   ];
+
+  const hasRichOocHud = Boolean(
+    lastHud.tier ||
+      lastHud.affiliation ||
+      lastHud.skillsList?.length ||
+      lastHud.statsList?.length ||
+      lastHud.relationships?.length,
+  );
 
   const tokenBudget = Math.min(
     4096,
@@ -365,19 +478,24 @@ ACTIVE GENERATION TIER (${tier.name.toUpperCase()} — ${tier.description}):
 ${tier.tierDirective}
 Target Length: ${tier.targetParagraphs} (User Length Setting: ${lengthDepth}, Writing Style: ${writingStyle}).
 
-CRITICAL ANTI-REPETITION & PROGRESSION RULES:
+CRITICAL OFFICIAL OOC STORYTELLING, ANTI-REPETITION & PROGRESSION RULES:
 1. NEVER repeat, loop, or paraphrase scenes, openings, descriptions, or choices from earlier turns.
-2. ALWAYS resolve the PLAYER ACTION concretely in your opening paragraph, then advance time, character reactions, and plot stakes forward.
-3. Keep strict continuity with the Story Event Ledger and current RPG HUD below. Every turn must change something meaningful (time, location, NPC dialogue, clues, combat outcome, or objective).
-4. Write in authentic OOC light-novel / interactive anime style: crisp sensory paragraphs, occasional punchy single-line beats, **bold** emphasis on key impact words, and spoken lines formatted strictly as: Name | "Dialogue".
-5. Provide 3 genuinely NEW, concrete next-action choices that move the plot forward (never repeat prior choices).
-6. If a new character or scene from Available Artwork enters or dominates this turn, set "sceneImageKey" to that exact key; otherwise set it to null.
+2. ALWAYS resolve the PLAYER ACTION concretely in your opening beat, then advance time, character reactions, training gains, and plot stakes forward.
+3. Open scenes (and major time/location transitions) with an OOC scene header line formatted as:
+   D<DayNumber> |IY YYYY/MM/DD|DayOfWeek|HH:MM|☀️ (or 🌤️/🌙)| Specific Location
+   For longer rich turns, you may naturally advance across 2-3 timestamped sub-scenes (e.g. arriving, interacting, transitioning later).
+4. Include bracketed RPG notifications inline whenever stats, skills, or insights progress, formatted strictly as:
+   [Stat/Skill growth description, e.g. INT stat slightly increased through deep research]
+5. Write in authentic OOC anime light-novel prose with sensory details, occasional punchy single-line beats, **bold** emphasis on key impact words, and format every spoken NPC line strictly as:
+   💬Name | "Dialogue"
+6. Provide 3 genuinely NEW, concrete next-action choices that move the plot forward (never repeat prior choices).
+7. CHARACTER IMAGE RULE (STRICT): ONLY set "sceneImageKey" to a name from Pictured Characters/Scenes below if that exact character is PHYSICALLY PRESENT and speaking or acting in the scene right now. If the protagonist is alone (reading, sleeping, training solo), with unnamed NPCs (librarian, generic guard), or only thinking/discussing an absent character, set "sceneImageKey": null.
 
 Story Title: ${story.title} (${story.genre})
 Player Avatar: ${avatarName}
-Player Notes: ${userNotes || 'None'}
+Player Notes (Canon State & Secrets): ${userNotes || 'None'}
 Key Memories: ${memories.length ? memories.join(' | ') : 'None'}
-Available Artwork Keys (unshown so far): ${artworkCandidates.map((a) => a.key).join(', ') || 'None'}
+Pictured Characters/Scenes Available: ${artworkCandidates.map((a) => a.key).join(', ') || 'None'}
 
 Previous Events Ledger (DO NOT REPEAT THESE BEATS):
 ${ledger || '(Opening turn)'}
@@ -396,7 +514,7 @@ ${userAction}
 
 Respond ONLY with raw valid JSON matching this schema (no markdown code fences or commentary outside the JSON):
 {
-  "narrative": "Turn ${nextTurn}\\n\\nProse strictly matching ${tier.name.toUpperCase()} tier (${tier.targetParagraphs})...",
+  "narrative": "D<Day> |IY YYYY/MM/DD|Day|HH:MM|☀️| Location\\n\\nProse strictly matching ${tier.name.toUpperCase()} tier (${tier.targetParagraphs})...",
   "hud": {
     "date": "updated date string",
     "location": "Region / Area / Subarea",
@@ -410,12 +528,25 @@ Respond ONLY with raw valid JSON matching this schema (no markdown code fences o
     "skillName": "active primary skill or trait",
     "abilities": ["ability 1", "ability 2"],
     "objective": "updated concrete current objective",
-    "turn": ${nextTurn}
+    "turn": ${nextTurn}${
+    hasRichOocHud
+      ? `,
+    "tier": "${lastHud.tier ?? 'Beginner'}",
+    "affiliation": "${lastHud.affiliation ?? ''}",
+    "title": "${lastHud.title ?? 'None'}",
+    "statusBadge": "${lastHud.statusBadge ?? 'Normal🟢'}",
+    "skillsList": ${JSON.stringify(lastHud.skillsList ?? [])},
+    "statsList": ${JSON.stringify(lastHud.statsList ?? [])},
+    "talentLine": "${lastHud.talentLine ?? ''}",
+    "condition": "${lastHud.condition ?? 'Healthy'}",
+    "relationships": ${JSON.stringify(lastHud.relationships ?? [])}`
+      : ''
+  }
   },
   "infoBanner": null,
   "sceneImageKey": null,
   "choices": [
-    "Fresh action choice 1 with bold hook sentence.",
+    "Fresh action choice 1.",
     "Fresh action choice 2.",
     "Fresh action choice 3."
   ]
@@ -472,25 +603,12 @@ Respond ONLY with raw valid JSON matching this schema (no markdown code fences o
           : undefined;
 
       const narrativeText = String(parsed.narrative);
-      let matchedImage: string | undefined;
-
-      if (typeof parsed.sceneImageKey === 'string' && parsed.sceneImageKey.trim()) {
-        const keyLower = parsed.sceneImageKey.trim().toLowerCase();
-        const found = artworkCandidates.find(
-          (a) => a.key.toLowerCase() === keyLower || a.key.toLowerCase().includes(keyLower),
-        );
-        if (found) matchedImage = found.src;
-      }
-
-      // Auto-reveal an unshown character portrait if Gemini introduces that character in dialogue/prose
-      if (!matchedImage) {
-        const narLower = narrativeText.toLowerCase();
-        const autoMatch = artworkCandidates.find((a) => {
-          const firstWord = a.key.toLowerCase().split(/\s+/)[0];
-          return firstWord.length >= 3 && narLower.includes(firstWord);
-        });
-        if (autoMatch) matchedImage = autoMatch.src;
-      }
+      const matchedImage = matchPresentCharacterOrScene(
+        narrativeText,
+        story,
+        parsed.sceneImageKey,
+        prevTurnImage,
+      );
 
       return {
         narrative: narrativeText,
@@ -514,6 +632,35 @@ Respond ONLY with raw valid JSON matching this schema (no markdown code fences o
                 : lastHud.abilities,
               objective: String(parsed.hud.objective ?? lastHud.objective),
               turn: Number(parsed.hud.turn ?? nextTurn),
+              ...(lastHud.tier || parsed.hud.tier ? { tier: String(parsed.hud.tier ?? lastHud.tier) } : {}),
+              ...(lastHud.affiliation || parsed.hud.affiliation
+                ? { affiliation: String(parsed.hud.affiliation ?? lastHud.affiliation) }
+                : {}),
+              ...(lastHud.title || parsed.hud.title ? { title: String(parsed.hud.title ?? lastHud.title) } : {}),
+              ...(lastHud.statusBadge || parsed.hud.statusBadge
+                ? { statusBadge: String(parsed.hud.statusBadge ?? lastHud.statusBadge) }
+                : {}),
+              ...(Array.isArray(parsed.hud.skillsList)
+                ? { skillsList: parsed.hud.skillsList.map(String) }
+                : lastHud.skillsList
+                ? { skillsList: lastHud.skillsList }
+                : {}),
+              ...(Array.isArray(parsed.hud.statsList)
+                ? { statsList: parsed.hud.statsList.map(String) }
+                : lastHud.statsList
+                ? { statsList: lastHud.statsList }
+                : {}),
+              ...(lastHud.talentLine || parsed.hud.talentLine
+                ? { talentLine: String(parsed.hud.talentLine ?? lastHud.talentLine) }
+                : {}),
+              ...(lastHud.condition || parsed.hud.condition
+                ? { condition: String(parsed.hud.condition ?? lastHud.condition) }
+                : {}),
+              ...(Array.isArray(parsed.hud.relationships)
+                ? { relationships: parsed.hud.relationships.map(String) }
+                : lastHud.relationships
+                ? { relationships: lastHud.relationships }
+                : {}),
             }
           : { ...lastHud, turn: nextTurn },
         infoBanner: banner,
